@@ -1,8 +1,10 @@
+from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsTechnician
+from accounts.permissions import IsAuditor, IsTechnician
 
+from .dashboard import occupancy_history, storage_total
 from .models import Location, Pallet, Shuttle
 from .serializers import PalletSerializer, ShuttleSerializer
 from .services import ServiceError, load_pallet, unload_pallet
@@ -76,3 +78,30 @@ class ShuttleView(APIView):
         if shuttle is None:
             return Response({'detail': 'No shuttle configured.'}, status=404)
         return Response(ShuttleSerializer(shuttle).data)
+    
+
+class DashboardView(APIView):
+    """Auditors and admins only."""
+    permission_classes = [IsAuditor]
+
+    def get(self, request):
+        now = timezone.now()
+        total = storage_total()
+        in_stock = list(
+            Pallet.objects.filter(unloaded_at__isnull=True)
+            .select_related('location', 'loaded_by')
+            .order_by('location__row', 'location__column'))
+        recent = (Pallet.objects.filter(unloaded_at__isnull=False)
+                  .select_related('location', 'loaded_by')
+                  .order_by('-unloaded_at')[:10])
+        occupied = len(in_stock)
+        return Response({
+            'generated_at': now,
+            'total_storage': total,
+            'occupied': occupied,
+            'free': total - occupied,
+            'utilisation_percent': round(100 * occupied / total, 1) if total else 0,
+            'history': occupancy_history(7, now),
+            'in_stock_pallets': PalletSerializer(in_stock, many=True).data,
+            'recently_unloaded': PalletSerializer(recent, many=True).data,
+        })    
