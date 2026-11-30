@@ -87,6 +87,14 @@ DATABASES = {
     }
 }
 
+# Hosted deployments set DATABASE_URL (Postgres). Without it we use SQLite as before.
+_database_url = os.environ.get('DATABASE_URL')
+if _database_url:
+    import dj_database_url
+    DATABASES['default'] = dj_database_url.parse(_database_url, conn_max_age=0)
+    # Neon's pooled connections do not support server-side cursors.
+    DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
+
 AUTH_USER_MODEL = 'accounts.User'
 
 # Password validation
@@ -125,6 +133,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 
 # Email
